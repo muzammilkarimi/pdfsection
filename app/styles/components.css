@@ -1666,6 +1666,24 @@
   line-height: 1.5;
 }
 
+/* The article on a /how-to guide; text styles come from .guide-section in blog.css */
+.tool-guide-article {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+.tool-guide-article ul {
+  list-style: disc;
+}
+
+.tool-guide-article ol {
+  list-style: decimal;
+}
+
 .tool-guide-block {
   display: flex;
   flex-direction: column;
