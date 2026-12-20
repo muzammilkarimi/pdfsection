@@ -3,6 +3,7 @@ import { PSEO_PAGES } from '@/lib/seoRegistry';
 import { buildToolMetadata, buildToolJsonLd } from '@/lib/seoUtils';
 import HowToClientDispatcher from './HowToClientDispatcher';
 import { SeoOverrideProvider } from '@/components/SeoOverrideContext';
+import { parseSections } from '@/components/guideText';
 
 export async function generateStaticParams() {
   return PSEO_PAGES.map((page) => ({
@@ -54,6 +55,14 @@ export default async function HowToSlugPage({ params }) {
         value={{
           title: pageData.toolTitle,
           description: pageData.toolDescription || pageData.description,
+          heading: pageData.guideHeading,
+          subtitle: pageData.subtitle,
+          guide: parseSections(pageData.guide).map((section) => (
+            <section key={section.id} id={section.id} className="guide-section">
+              <h2>{section.heading}</h2>
+              {section.blocks}
+            </section>
+          )),
           steps: pageData.steps,
           faqs: (pageData.faqs || []).map((faq) => ({ q: faq.question, a: faq.answer })),
         }}
