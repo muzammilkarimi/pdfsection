@@ -49,6 +49,8 @@ export default function DesignEditor({ initial, onExit }) {
   const {
     api,
     updateEl,
+    updateMany,
+    nudgeSelected,
     measure,
     moveLayer,
     toggleLock,
@@ -82,19 +84,23 @@ export default function DesignEditor({ initial, onExit }) {
     selectedIds,
     editingId,
     selectOnly,
+    setSelectedIds,
     setEditingId,
     setGuides,
     updateEl,
+    updateMany,
   });
   useDesignKeyboard({
     enabled: !showDownload && !showPreview,
     selected,
+    selectedIds,
     undo,
     redo,
-    duplicateSelected,
+    api,
     deleteSelected,
-    updateEl,
+    nudgeSelected,
     selectOnly,
+    addImageFiles: api.addImageFiles,
   });
 
   const exit = useCallback(async () => {
@@ -186,18 +192,20 @@ export default function DesignEditor({ initial, onExit }) {
         )}
 
         <section className="ds-workspace" aria-label="Page canvas">
-          {selected && !isMobile && !editingId && <FloatingToolbar el={selected} api={api} />}
+          {selected && selectedIds.length === 1 && !isMobile && !editingId && <FloatingToolbar el={selected} api={api} />}
 
           <DesignCanvas
             design={design}
             page={page}
             selected={selected}
+            selectedIds={selectedIds}
             editingId={editingId}
             guides={guides}
             zoom={zoom}
             stageRef={stageRef}
             scalerRef={scalerRef}
             onDeselect={() => { selectOnly(null); setEditingId(null); }}
+            onSelectIds={(ids) => { setSelectedIds(ids); setEditingId(null); }}
             onDropImages={api.addImageFiles}
             onStartDrag={startDrag}
             onStartResize={startResize}
