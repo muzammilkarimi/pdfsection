@@ -3,10 +3,10 @@ import { buildToolMetadata } from '@/lib/seoUtils';
 import { LIVE_TOOLS } from '@/lib/tools';
 
 export const metadata = buildToolMetadata({
-  title: 'Free PDF Security Tools — Protect, Unlock & Sign PDFs',
-  description: 'Free PDF security tools that run in your browser. Add or remove a password and sign PDFs without uploading your files.',
+  title: 'Free PDF Security Tools — Protect, Unlock, Redact & Sign PDFs',
+  description: 'Free PDF security tools that run in your browser. Add or remove a password, redact private details and sign PDFs without uploading your files.',
   route: '/security-pdf',
-  keywords: ['PDF security tools', 'protect PDF password', 'unlock PDF online', 'sign PDF legally', 'private browser PDF security'],
+  keywords: ['PDF security tools', 'protect PDF password', 'unlock PDF online', 'redact PDF free', 'sign PDF legally', 'private browser PDF security'],
 });
 
 export default function SecurityPDFHubPage() {
@@ -25,7 +25,7 @@ export default function SecurityPDFHubPage() {
             Free PDF Security & Privacy Suite
           </h1>
           <p className="body-lg ink-muted" style={{ maxWidth: '680px', margin: '0 auto', lineHeight: '1.6', fontSize: '16px' }}>
-            Protect, unlock and sign your documents in your browser. Your files and passwords never leave your device.
+            Protect, unlock, redact and sign your documents in your browser. Your files and passwords never leave your device.
           </p>
         </header>
 
