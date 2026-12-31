@@ -1,9 +1,18 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { storeAsset } from '@/lib/designAssets';
 import { clonePage, createImage, createShape, createText, readImageFile, resizeDesign, uid } from '@/lib/designModel';
-import { copyElements, patchElements, removeElements } from '@/lib/designSelection';
+import {
+  alignPatches,
+  applyPatches,
+  copyElements,
+  distributePatches,
+  pasteElements,
+  patchElements,
+  removeElements,
+  reorderToEdge,
+} from '@/lib/designSelection';
 
 /**
  * Everything that changes the elements on the current page.
@@ -26,6 +35,7 @@ export function useDesignActions({
   zoomToFit,
 }) {
   const baseScale = pageW / 595; // default sizes are written for an A4-wide page
+  const clipboard = useRef({ elements: [], pastes: 0 }); // copied elements, kept here so they paste across pages
 
   const patchPage = useCallback((index, patch, options) => {
     update((d) => ({ ...d, pages: d.pages.map((p, i) => (i === index ? { ...p, ...patch(p) } : p)) }), options);
@@ -33,6 +43,11 @@ export function useDesignActions({
 
   const updateEl = useCallback((id, patch, options) => {
     patchPage(pageIdx, (p) => ({ elements: p.elements.map((el) => (el.id === id ? { ...el, ...patch } : el)) }), options);
+  }, [patchPage, pageIdx]);
+
+  /** Changes several elements at once: `patches` maps an element id to its changes. */
+  const updateMany = useCallback((patches, options) => {
+    patchPage(pageIdx, (p) => ({ elements: applyPatches(p.elements, patches) }), options);
   }, [patchPage, pageIdx]);
 
   const measure = useCallback((id, h) => {
@@ -82,6 +97,54 @@ export function useDesignActions({
     patchPage(pageIdx, (p) => ({ elements: [...p.elements, ...copies] }));
     setSelectedIds(copies.map((el) => el.id));
   }, [patchPage, pageIdx, page.elements, selectedIds, setSelectedIds]);
+
+  const copySelected = useCallback(() => {
+    const elements = page.elements.filter((el) => selectedIds.includes(el.id));
+    if (!elements.length) return false;
+    clipboard.current = { elements, pastes: 0 };
+    return true;
+  }, [page.elements, selectedIds]);
+
+  const cutSelected = useCallback(() => {
+    if (copySelected()) deleteSelected();
+  }, [copySelected, deleteSelected]);
+
+  const pasteClipboard = useCallback(() => {
+    const clip = clipboard.current;
+    if (!clip.elements.length) return;
+    clip.pastes += 1; // each paste lands a little further along, so copies don't stack
+    const copies = pasteElements(clip.elements, 12 * clip.pastes);
+    patchPage(pageIdx, (p) => ({ elements: [...p.elements, ...copies] }));
+    setSelectedIds(copies.map((el) => el.id));
+    setEditingId(null);
+  }, [patchPage, pageIdx, setSelectedIds, setEditingId]);
+
+  const reorderSelected = useCallback((edge) => {
+    if (selectedIds.length) patchPage(pageIdx, (p) => ({ elements: reorderToEdge(p.elements, selectedIds, edge) }));
+  }, [patchPage, pageIdx, selectedIds]);
+
+  const unlockedSelection = useMemo(
+    () => page.elements.filter((el) => selectedIds.includes(el.id) && !el.locked),
+    [page.elements, selectedIds],
+  );
+
+  const alignSelected = useCallback((mode) => {
+    updateMany(alignPatches(unlockedSelection, mode, pageW, pageH));
+  }, [updateMany, unlockedSelection, pageW, pageH]);
+
+  const distributeSelected = useCallback((axis) => {
+    updateMany(distributePatches(unlockedSelection, axis));
+  }, [updateMany, unlockedSelection]);
+
+  const nudgeSelected = useCallback((dx, dy) => {
+    const patches = {};
+    for (const el of unlockedSelection) patches[el.id] = { x: el.x + dx, y: el.y + dy };
+    updateMany(patches, { key: `nudge-${selectedIds.join()}` });
+  }, [updateMany, unlockedSelection, selectedIds]);
+
+  const selectAll = useCallback(() => {
+    setSelectedIds(page.elements.map((el) => el.id));
+  }, [page.elements, setSelectedIds]);
 
   const addImageFile = useCallback(async (file, background) => {
     try {
@@ -141,6 +204,14 @@ export function useDesignActions({
     toggleLock,
     deleteSelected,
     duplicateSelected,
+    copySelected,
+    cutSelected,
+    pasteClipboard,
+    reorderSelected,
+    alignSelected,
+    distributeSelected,
+    selectAll,
+    selectedCount: selectedIds.length,
     updateSelected: (patch, key) => {
       if (!selectedIds.length) return;
       patchPage(pageIdx, (p) => ({ elements: patchElements(p.elements, selectedIds, patch) }), key ? { key: `${key}-${selectedIds.join()}` } : undefined);
@@ -184,7 +255,7 @@ export function useDesignActions({
       if (isMobile) setPanel(null);
     },
     setPageSize: (w, h, unit) => update((d) => resizeDesign(d, Math.max(1, w), Math.max(1, h), unit), { key: 'page-size' }),
-  }), [selectedIds, moveLayer, toggleLock, deleteSelected, duplicateSelected, addToPage, addImageFile, patchPage, pageIdx, pageW, pageH, baseScale, update, page.background, isMobile, setPageIdx, selectOnly, setPanel, zoomToFit]);
+  }), [selectedIds, moveLayer, toggleLock, deleteSelected, duplicateSelected, copySelected, cutSelected, pasteClipboard, reorderSelected, alignSelected, distributeSelected, selectAll, addToPage, addImageFile, patchPage, pageIdx, pageW, pageH, baseScale, update, page.background, isMobile, setPageIdx, selectOnly, setPanel, zoomToFit]);
 
-  return { api, updateEl, measure, moveLayer, toggleLock, deleteSelected, duplicateSelected, stopEditing, startEditing, typeText };
+  return { api, updateEl, updateMany, nudgeSelected, measure, moveLayer, toggleLock, deleteSelected, duplicateSelected, stopEditing, startEditing, typeText };
 }

@@ -3,22 +3,17 @@ import { buildToolMetadata, buildToolJsonLd } from '@/lib/seoUtils';
 import RelatedGuides from '@/components/RelatedGuides';
 
 export const metadata = buildToolMetadata({
-  title: 'Fillable PDF Form Editor — Fill & Save PDF Forms Online',
-  description: 'Fill out interactive PDF forms directly in your browser. Edit text fields, checkboxes, dropdowns, and download completed forms. 100% free and private.',
+  title: 'Fill PDF Form Online — Free PDF Form Filler, No Upload',
+  description: 'Fill in PDF forms in your browser. Type into text fields, tick checkboxes, pick dropdown and radio options, then download the filled PDF. Free, no upload, no sign-up.',
   route: '/pdf-forms',
-  keywords: ['PDF forms', 'fill PDF form online', 'edit PDF form fields', 'interactive PDF form filler', 'free PDF form filler'],
+  keywords: ['fill PDF form', 'fill PDF form online', 'PDF form filler', 'fillable PDF', 'free PDF form filler'],
 });
 
+// The FAQPage schema comes from ToolPageLayout, built from the visible FAQs in lib/seoToolContent.js.
 const jsonLd = buildToolJsonLd({
-  name: 'Fillable PDF Form Editor',
-  description: 'Interactive client-side editor for filling out text fields, checkboxes, and radio buttons in PDF forms.',
+  name: 'Fill PDF Form',
+  description: 'Fill in the text fields, checkboxes, dropdowns and radio buttons of a fillable PDF form in your browser.',
   route: '/pdf-forms',
-  faqs: [
-    {
-      question: 'How do I fill out a PDF form online?',
-      answer: 'Upload your PDF form, click on any interactive form field to type or check boxes, and download your completed form.',
-    },
-  ],
 });
 
 export default function Page() {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MM, textCss } from '@/lib/designModel';
 import { HANDLES } from '@/lib/designGeometry';
 import { ElementBody, elementBoxStyle } from './DesignRenderer';
@@ -58,7 +58,7 @@ function EditableElement({ el, assets, editing, onPointerDown, onDoubleClick, on
 }
 
 /** Selection frame with resize and rotate handles. Drawn outside the scaled page so handles keep their size. */
-function SelectionFrame({ el, zoom, onResize, onRotate }) {
+function SelectionFrame({ el, zoom, onResize, onRotate, plain = false }) {
   const isLine = el.type === 'shape' && el.kind === 'line';
   let dirs = Object.keys(HANDLES);
   if (isLine) dirs = ['w', 'e'];
@@ -74,7 +74,7 @@ function SelectionFrame({ el, zoom, onResize, onRotate }) {
         transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
       }}
     >
-      {!el.locked && dirs.map((dir) => (
+      {!plain && !el.locked && dirs.map((dir) => (
         <span
           key={dir}
           className={`ds-handle ds-handle-${dir}`}
@@ -82,7 +82,7 @@ function SelectionFrame({ el, zoom, onResize, onRotate }) {
           onPointerDown={(e) => onResize(e, el, dir)}
         />
       ))}
-      {!el.locked && (
+      {!plain && !el.locked && (
         <span className="ds-rotate" onPointerDown={(e) => onRotate(e, el)}>
           <DesignIcon name="rotate" size={14} />
         </span>
@@ -96,12 +96,14 @@ export default function DesignCanvas({
   design,
   page,
   selected,
+  selectedIds,
   editingId,
   guides,
   zoom,
   stageRef,
   scalerRef,
   onDeselect,
+  onSelectIds,
   onDropImages,
   onStartDrag,
   onStartResize,
@@ -112,11 +114,43 @@ export default function DesignCanvas({
   onTypeText,
 }) {
   const { width: pageW, height: pageH } = design;
+  const [box, setBox] = useState(null); // the rectangle being dragged to select several elements, in page points
+  const multi = selectedIds.length > 1 ? page.elements.filter((el) => selectedIds.includes(el.id)) : [];
+
+  // Dragging on empty space draws a selection box; a plain click there deselects.
+  const startBox = (e) => {
+    if (e.target !== e.currentTarget && !e.target.dataset.deselect) return;
+    const rect = scalerRef.current.getBoundingClientRect();
+    const toPage = (ev) => ({ x: (ev.clientX - rect.left) / zoom, y: (ev.clientY - rect.top) / zoom });
+    const from = toPage(e);
+    const rectOf = (to) => ({ x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) });
+    let dragged = false;
+    const onMove = (ev) => {
+      const r = rectOf(toPage(ev));
+      if (!dragged && Math.hypot(r.w, r.h) * zoom < 4) return;
+      dragged = true;
+      setBox(r);
+    };
+    const stop = (ev) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+      setBox(null);
+      if (!dragged) { onDeselect(); return; }
+      const r = rectOf(toPage(ev));
+      const hit = page.elements.filter((el) => !el.locked && el.x < r.x + r.w && el.x + el.w > r.x && el.y < r.y + r.h && el.y + el.h > r.y);
+      onSelectIds(hit.map((el) => el.id));
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+  };
+
   return (
     <div
       ref={stageRef}
       className="ds-stage"
-      onPointerDown={(e) => { if (e.target === e.currentTarget || e.target.dataset.deselect) onDeselect(); }}
+      onPointerDown={startBox}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -149,7 +183,9 @@ export default function DesignCanvas({
         )}
         {guides?.x !== null && guides?.x !== undefined && <div className="ds-guide ds-guide-v" style={{ left: guides.x * zoom }} />}
         {guides?.y !== null && guides?.y !== undefined && <div className="ds-guide ds-guide-h" style={{ top: guides.y * zoom }} />}
-        {selected && !editingId && <SelectionFrame el={selected} zoom={zoom} onResize={onStartResize} onRotate={onStartRotate} />}
+        {multi.map((el) => <SelectionFrame key={el.id} el={el} zoom={zoom} plain />)}
+        {selected && !multi.length && !editingId && <SelectionFrame el={selected} zoom={zoom} onResize={onStartResize} onRotate={onStartRotate} />}
+        {box && <div className="ds-marquee" style={{ left: box.x * zoom, top: box.y * zoom, width: box.w * zoom, height: box.h * zoom }} />}
       </div>
     </div>
   );
