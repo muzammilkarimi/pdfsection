@@ -10,12 +10,13 @@ import { loadPdfForRender, renderPageToCanvas } from '@/lib/renderUtils';
 import { useResultHandoff } from '@/lib/useResultHandoff';
 import { getToolById } from '@/lib/tools';
 import { PDFDocument } from 'pdf-lib';
+import { readFormFields, writeFormFields } from '@/lib/pdfForms';
 
 export default function PDFFormsClient() {
   const deliver = useResultHandoff('pdf-forms');
   const toolInfo = getToolById('pdf-forms') || {
-    name: 'PDF Forms',
-    description: 'Fill out and create interactive PDF forms',
+    name: 'Fill PDF Form',
+    description: 'Fill in text fields, checkboxes, dropdowns and radio buttons',
     categoryColor: 'var(--tool-edit)',
     icon: 'forms',
   };
@@ -47,39 +48,7 @@ export default function PDFFormsClient() {
       // 2. Parse form fields using pdf-lib
       const fileBuffer = await f.arrayBuffer();
       const pdfDoc = await PDFDocument.load(fileBuffer);
-      const form = pdfDoc.getForm();
-      const rawFields = form.getFields();
-
-      const parsedFields = rawFields.map((field) => {
-        const name = field.getName();
-        let type = 'text';
-        let options = [];
-        let value = '';
-
-        const constructorName = field.constructor.name;
-        if (constructorName === 'PDFTextField' || typeof field.getText === 'function') {
-          type = 'text';
-          try { value = field.getText() || ''; } catch (e) {}
-        } else if (constructorName === 'PDFCheckBox' || typeof field.isChecked === 'function') {
-          type = 'checkbox';
-          try { value = field.isChecked() ? 'true' : 'false'; } catch (e) {}
-        } else if (constructorName === 'PDFDropdown' || typeof field.getSelected === 'function') {
-          type = 'dropdown';
-          try {
-            value = field.getSelected()?.[0] || '';
-            options = field.getOptions() || [];
-          } catch (e) {}
-        } else if (constructorName === 'PDFRadioGroup' || typeof field.getSelected === 'function') {
-          type = 'radio';
-          try {
-            value = field.getSelected() || '';
-            options = field.getOptions() || [];
-          } catch (e) {}
-        }
-
-        return { name, type, value, options };
-      });
-
+      const { fields: parsedFields } = readFormFields(pdfDoc);
       setFields(parsedFields);
       
       // Initialize state values
@@ -101,43 +70,14 @@ export default function PDFFormsClient() {
     try {
       const fileBuffer = await file.arrayBuffer();
       const pdfDoc = await PDFDocument.load(fileBuffer);
-      const form = pdfDoc.getForm();
-
-      // Write values back
-      fields.forEach((fd) => {
-        const val = fieldValues[fd.name];
-        try {
-          if (fd.type === 'text') {
-            const field = form.getTextField(fd.name);
-            field.setText(val || '');
-          } else if (fd.type === 'checkbox') {
-            const field = form.getCheckBox(fd.name);
-            if (val === 'true') {
-              field.check();
-            } else {
-              field.uncheck();
-            }
-          } else if (fd.type === 'dropdown') {
-            const field = form.getDropdown(fd.name);
-            if (val) {
-              field.select(val);
-            }
-          } else if (fd.type === 'radio') {
-            const field = form.getRadioGroup(fd.name);
-            if (val) {
-              field.select(val);
-            }
-          }
-        } catch (e) {
-          console.warn(`Error setting field ${fd.name}:`, e);
-        }
-      });
+      const failed = writeFormFields(pdfDoc, fields, fieldValues);
+      if (failed.length) console.warn('Could not set these form fields:', failed);
 
       // Compile and download
       const finalBytes = await pdfDoc.save();
       await deliver(
         new Blob([finalBytes], { type: 'application/pdf' }),
-        file.name.replace('.pdf', '_filled.pdf'),
+        file.name.replace(/\.pdf$/i, '') + '_filled.pdf',
         'application/pdf'
       );
 

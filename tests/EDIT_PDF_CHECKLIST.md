@@ -85,3 +85,17 @@ viewer (browser PDF viewer, Acrobat or Preview) and compare it with the editor.
 - [ ] Rotate / Clear edits / Delete page stay below the page.
 - [ ] Save PDF, then Download on the result page: the file saves even if you take a while to answer the browser's "Download?" question.
 - [ ] Result page: Download is a full-width button; Preview and Share sit side by side below it, labels inside the buttons.
+
+## Scanned pages (OCR)
+
+Use a scanned PDF (a photo or scanner output with no selectable text), e.g. `video/samples/Big-Scan.pdf`.
+
+- [ ] A scanned page shows "This page is a scan" with a language list and a Find text button. A normal PDF page doesn't.
+- [ ] Find text shows progress, then "Found N lines". The first time takes longer (the reader downloads once).
+- [ ] Hovering a found line outlines it; clicking it changes nothing on screen, only the caret appears.
+- [ ] Type in the line: the scan behind that line is covered in the paper colour and the new text matches its size, ink colour and length.
+- [ ] Lines you don't change stay exactly as scanned, on screen and in the saved file.
+- [ ] Go to another scanned page: it is read on its own, without pressing the button again.
+- [ ] Choose another language in This page, then "Read scan again": the lines are read again.
+- [ ] Offline before the first read: the banner says it couldn't be read, and Try again works once back online.
+- [ ] Close the file while a page is being read, open another: no lines from the old file appear.

@@ -2,6 +2,7 @@
 
 import { useCallback, useRef } from 'react';
 import { resizePatch, rotationFromPointer, snapBox } from '@/lib/designGeometry';
+import { selectionBounds, toggleId } from '@/lib/designSelection';
 
 /** Follows the pointer until it is released. */
 function track(startEvent, { move, end }) {
@@ -19,33 +20,44 @@ function track(startEvent, { move, end }) {
 }
 
 /** Dragging, resizing and rotating elements with the pointer. */
-export function useDesignGestures({ page, pageW, pageH, zoom, scalerRef, selectedIds, editingId, selectOnly, setEditingId, setGuides, updateEl }) {
+export function useDesignGestures({ page, pageW, pageH, zoom, scalerRef, selectedIds, editingId, selectOnly, setSelectedIds, setEditingId, setGuides, updateEl, updateMany }) {
   const gestureId = useRef(0);
 
   const startDrag = useCallback((e, el) => {
     e.stopPropagation();
     if (editingId === el.id) return;
+    if (e.shiftKey) { // Shift+click adds to or removes from the selection
+      setSelectedIds((ids) => toggleId(ids, el.id));
+      setEditingId(null);
+      return;
+    }
+    const inGroup = selectedIds.length > 1 && selectedIds.includes(el.id);
     const wasSelected = selectedIds.includes(el.id);
-    selectOnly(el.id);
+    if (!inGroup) selectOnly(el.id);
     setEditingId(null);
     if (el.locked) return;
     const key = `g${++gestureId.current}`;
-    const others = page.elements.filter((o) => o.id !== el.id);
+    const movers = inGroup ? page.elements.filter((o) => selectedIds.includes(o.id) && !o.locked) : [el];
+    const moverIds = movers.map((o) => o.id);
+    const others = page.elements.filter((o) => !moverIds.includes(o.id));
+    const box = selectionBounds(movers);
     let moved = false;
     track(e, {
       move: (dx, dy) => {
         if (!moved && Math.hypot(dx, dy) < 3) return;
         moved = true;
-        const next = snapBox(el.x + dx / zoom, el.y + dy / zoom, el.w, el.h, others, pageW, pageH, 6 / zoom);
-        updateEl(el.id, { x: next.x, y: next.y }, { key, hold: true });
+        const next = snapBox(box.x + dx / zoom, box.y + dy / zoom, box.w, box.h, others, pageW, pageH, 6 / zoom);
+        const patches = {};
+        for (const o of movers) patches[o.id] = { x: o.x + next.x - box.x, y: o.y + next.y - box.y };
+        updateMany(patches, { key, hold: true });
         setGuides({ x: next.guideX, y: next.guideY });
       },
       end: () => {
         setGuides(null);
-        if (!moved && wasSelected && el.type === 'text') setEditingId(el.id);
+        if (!moved && wasSelected && !inGroup && el.type === 'text') setEditingId(el.id);
       },
     });
-  }, [editingId, selectedIds, page.elements, zoom, pageW, pageH, updateEl, selectOnly, setEditingId, setGuides]);
+  }, [editingId, selectedIds, page.elements, zoom, pageW, pageH, updateMany, selectOnly, setSelectedIds, setEditingId, setGuides]);
 
   const startResize = useCallback((e, el, dir) => {
     e.stopPropagation();

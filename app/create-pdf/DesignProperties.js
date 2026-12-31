@@ -151,11 +151,63 @@ function CommonProps({ el, unit, set, actions }) {
           <NumberField label="Angle" places={1} value={el.rotation} onChange={(v) => set({ rotation: v }, 'rotation')} />
         </div>
       </div>
-      <div className="ds-grid-2">
-        <button type="button" className="ds-secondary-btn" onClick={() => actions.moveLayer(el.id, 1)}>Bring forward</button>
-        <button type="button" className="ds-secondary-btn" onClick={() => actions.moveLayer(el.id, -1)}>Send backward</button>
+      <div className="ds-group ds-group-tight">
+        <span className="ds-prop-label">Align to page</span>
+        <AlignRow actions={actions} />
       </div>
+      <ArrangeButtons actions={actions} single={el} />
     </>
+  );
+}
+
+const ALIGN_MODES = [['left', 'Left'], ['center', 'Center'], ['right', 'Right'], ['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']];
+
+function AlignRow({ actions }) {
+  return (
+    <div className="ds-align-grid">
+      {ALIGN_MODES.map(([mode, label]) => (
+        <button key={mode} type="button" className="ds-secondary-btn" onClick={() => actions.alignSelected(mode)}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Stacking order buttons. `single` adds the one-step forward/backward moves for one element. */
+function ArrangeButtons({ actions, single }) {
+  return (
+    <div className="ds-group ds-group-tight">
+      <span className="ds-prop-label">Layer</span>
+      <div className="ds-grid-2">
+        {single && <button type="button" className="ds-secondary-btn" onClick={() => actions.moveLayer(single.id, 1)}>Bring forward</button>}
+        {single && <button type="button" className="ds-secondary-btn" onClick={() => actions.moveLayer(single.id, -1)}>Send backward</button>}
+        <button type="button" className="ds-secondary-btn" onClick={() => actions.reorderSelected('front')}>To front</button>
+        <button type="button" className="ds-secondary-btn" onClick={() => actions.reorderSelected('back')}>To back</button>
+      </div>
+    </div>
+  );
+}
+
+function MultiProps({ count, actions }) {
+  return (
+    <div className="ds-props-body">
+      <p className="ds-panel-hint">{count} items selected. Drag to move them together, or use the buttons below.</p>
+      <div className="ds-group ds-group-tight">
+        <span className="ds-prop-label">Align to each other</span>
+        <AlignRow actions={actions} />
+      </div>
+      <div className="ds-group ds-group-tight">
+        <span className="ds-prop-label">Space evenly {count < 3 && '(needs 3 or more)'}</span>
+        <div className="ds-grid-2">
+          <button type="button" className="ds-secondary-btn" disabled={count < 3} onClick={() => actions.distributeSelected('x')}>Horizontally</button>
+          <button type="button" className="ds-secondary-btn" disabled={count < 3} onClick={() => actions.distributeSelected('y')}>Vertically</button>
+        </div>
+      </div>
+      <ArrangeButtons actions={actions} />
+      <div className="ds-grid-2">
+        <button type="button" className="ds-secondary-btn" onClick={actions.duplicateSelected}>Duplicate</button>
+        <button type="button" className="ds-secondary-btn ds-danger" onClick={actions.deleteSelected}>Delete</button>
+      </div>
+    </div>
   );
 }
 
@@ -181,6 +233,7 @@ const TITLES = { text: 'Text', shape: 'Shape', image: 'Image' };
 export function PropertiesContent({ el, design, page, pageIdx, api }) {
   const colors = useMemo(() => documentColors(design), [design]);
   if (!el) return <PageProps design={design} page={page} pageIdx={pageIdx} api={api} />;
+  if (api.selectedCount > 1) return <MultiProps count={api.selectedCount} actions={api} />;
   return (
     <fieldset className="ds-props-body" disabled={el.locked}>
       {el.type === 'text' && <TextProps el={el} set={api.updateSelected} colors={colors} />}
@@ -193,8 +246,8 @@ export function PropertiesContent({ el, design, page, pageIdx, api }) {
 export function PropertiesHeader({ el, api }) {
   return (
     <div className="ds-side-head">
-      <span>{el ? TITLES[el.type] : 'Page'}</span>
-      {el && (
+      <span>{api.selectedCount > 1 ? `${api.selectedCount} selected` : el ? TITLES[el.type] : 'Page'}</span>
+      {el && api.selectedCount === 1 && (
         <button type="button" className={`ds-icon-btn-sm ${el.locked ? 'active' : ''}`} aria-label={el.locked ? 'Unlock' : 'Lock'} aria-pressed={el.locked} onClick={() => api.toggleLock(el.id)}>
           <DesignIcon name={el.locked ? 'lock' : 'unlock'} size={16} />
         </button>

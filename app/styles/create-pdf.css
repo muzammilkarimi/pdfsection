@@ -881,6 +881,17 @@ button.ds-size-card:hover .ds-size-shape { border-color: var(--primary); }
 
 .ds-frame-locked { outline-style: dashed; }
 
+.ds-marquee {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 1px solid var(--brand-blue, #5e6ad2);
+  background: rgba(94, 106, 210, 0.12);
+}
+
+.ds-align-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ds-align-grid .ds-secondary-btn { padding-inline: 4px; }
+
 .ds-handle {
   position: absolute;
   width: 12px;
