@@ -3,14 +3,14 @@ import { buildToolMetadata } from '@/lib/seoUtils';
 import { LIVE_TOOLS } from '@/lib/tools';
 
 export const metadata = buildToolMetadata({
-  title: 'Free PDF Security Tools — Protect, Unlock, Redact & Sign PDFs',
-  description: '100% Client-side PDF security suite. Password protect, decrypt, permanently redact sensitive data, and stamp electronic signatures without uploading files.',
+  title: 'Free PDF Security Tools — Protect, Unlock & Sign PDFs',
+  description: 'Free PDF security tools that run in your browser. Add or remove a password and sign PDFs without uploading your files.',
   route: '/security-pdf',
-  keywords: ['PDF security tools', 'protect PDF password', 'unlock PDF online', 'redact PDF text free', 'sign PDF legally', 'private browser PDF security'],
+  keywords: ['PDF security tools', 'protect PDF password', 'unlock PDF online', 'sign PDF legally', 'private browser PDF security'],
 });
 
 export default function SecurityPDFHubPage() {
-  const securityTools = LIVE_TOOLS.filter((t) => t.category === 'security' || ['protect-pdf', 'unlock-pdf', 'redact-pdf', 'sign-pdf'].includes(t.id));
+  const securityTools = LIVE_TOOLS.filter((t) => t.category === 'security' || ['protect-pdf', 'unlock-pdf', 'sign-pdf'].includes(t.id));
 
   return (
     <main className="main page-scroll" style={{ minHeight: '100vh', padding: 'calc(var(--nav-height) + var(--space-xl)) 0 var(--space-xxl)', background: 'radial-gradient(circle at 50% 10%, rgba(94, 106, 210, 0.05), transparent 60%)' }}>
@@ -25,7 +25,7 @@ export default function SecurityPDFHubPage() {
             Free PDF Security & Privacy Suite
           </h1>
           <p className="body-lg ink-muted" style={{ maxWidth: '680px', margin: '0 auto', lineHeight: '1.6', fontSize: '16px' }}>
-            Protect, decrypt, redact, and sign your sensitive documents with 100% client-side security guarantees. Your files and passwords never leave your device.
+            Protect, unlock and sign your documents in your browser. Your files and passwords never leave your device.
           </p>
         </header>
 
