@@ -7,6 +7,7 @@ import ToolGuideSection from './ToolGuideSection';
 import RelatedToolsSection from './RelatedToolsSection';
 import { getToolByRoute } from '@/lib/tools';
 import { useSeoOverride } from './SeoOverrideContext';
+import { parseSections } from './guideText';
 import { SEO_TOOL_CONTENT, DEFAULT_SEO_CONTENT } from '@/lib/seoMetadata';
 
 export default function ToolPageLayout({
@@ -38,7 +39,16 @@ export default function ToolPageLayout({
         steps: override.steps || baseSeoData.steps,
         faqs: override.faqs || baseSeoData.faqs,
       }
-    : baseSeoData;
+    : {
+        ...baseSeoData,
+        // Tool content stores its article as text; /how-to guides pass theirs already rendered.
+        guide: baseSeoData.guide && parseSections(baseSeoData.guide).map((section) => (
+          <section key={section.id} id={section.id} className="guide-section">
+            <h2>{section.heading}</h2>
+            {section.blocks}
+          </section>
+        )),
+      };
 
   // WebApplication, breadcrumb and HowTo schema come from each page's buildToolJsonLd();
   // this layout only emits the FAQPage so it always matches the FAQs shown on the page.

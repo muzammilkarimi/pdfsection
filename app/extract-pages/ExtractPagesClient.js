@@ -55,8 +55,8 @@ export default function ExtractPagesClient() {
 
   return (
     <ToolPageLayout
-      title="Extract Pages"
-      description="Select and extract specific pages into a new PDF"
+      title="Extract Pages from PDF"
+      description="Save only certain pages of a PDF. Click the pages you want and download them as a new file."
       icon="extract"
       iconColor="var(--tool-organize)"
       showHeader={!file}

@@ -1,13 +1,57 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import ToolPageLayout from '@/components/ToolPageLayout';
+import FileDropzone from '@/components/FileDropzone';
 import PageToolWorkspace from '@/components/PageToolWorkspace';
 import ToastNotification from '@/components/ToastNotification';
 import { ToolIcon } from '@/components/Icons';
 import { useResultHandoff } from '@/lib/useResultHandoff';
 import { getToolById } from '@/lib/tools';
+import { applyScanFilter } from '@/lib/scanFilter';
 import { PDFDocument } from 'pdf-lib';
+
+const PHOTO_TYPES = 'image/jpeg,image/png,image/webp';
+// Longest side of a page in pixels: sharp enough to print, small enough for a phone's memory.
+const MAX_SIDE = 2400;
+
+// Draws a video frame or image to a canvas, no larger than MAX_SIDE.
+function drawScaled(source, width, height) {
+  const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  // Transparent PNGs would otherwise turn black.
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function filteredUrl(canvas, mode) {
+  if (mode !== 'color') {
+    const ctx = canvas.getContext('2d');
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    applyScanFilter(image.data, canvas.width, canvas.height, mode);
+    ctx.putImageData(image, 0, 0);
+  }
+  // Pure black and white is smaller as PNG; photos are far smaller as JPEG.
+  return mode === 'bw' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.88);
+}
+
+// `original` is kept so the scan style can still be changed afterwards.
+function makePage(canvas, mode) {
+  const original = canvas.toDataURL('image/jpeg', 0.92);
+  return { id: crypto.randomUUID(), original, url: filteredUrl(canvas, mode) };
+}
+
+async function openImage(blob) {
+  const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  const canvas = drawScaled(bitmap, bitmap.width, bitmap.height);
+  bitmap.close();
+  return canvas;
+}
 
 export default function ScanPDFClient() {
   const deliver = useResultHandoff('scan-to-pdf');
@@ -23,77 +67,83 @@ export default function ScanPDFClient() {
   const [filterMode, setFilterMode] = useState('bw'); // 'color', 'grayscale', 'bw'
   const [processing, setProcessing] = useState(false);
   const [done, setDone] = useState(false);
+  const [message, setMessage] = useState('');
 
   const videoRef = useRef(null);
-  const canvasRef = useRef(null);
+  const photoInputRef = useRef(null);
+
+  // The video element only exists once `stream` is set, so the picture is attached here.
+  // The cleanup turns the camera off when it is closed or the visitor leaves the page.
+  useEffect(() => {
+    if (!stream) return undefined;
+    const video = videoRef.current;
+    if (video) {
+      video.srcObject = stream;
+      video.play().catch(() => {});
+    }
+    return () => stream.getTracks().forEach((track) => track.stop());
+  }, [stream]);
 
   const startCamera = async () => {
     setDone(false);
+    setMessage('');
     try {
       const mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
+        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false,
       });
       setStream(mediaStream);
-      if (videoRef.current) {
-        videoRef.current.srcObject = mediaStream;
-        videoRef.current.play();
-      }
-    } catch (err) {
-      alert('Error accessing webcam: ' + err.message + '. Please ensure camera permissions are granted.');
+    } catch {
+      setMessage('The camera could not be opened. Allow camera access in your browser, or add photos instead.');
     }
   };
 
-  const stopCamera = () => {
-    if (stream) {
-      stream.getTracks().forEach((track) => track.stop());
-      setStream(null);
-    }
-  };
+  const stopCamera = () => setStream(null);
 
   const captureFrame = () => {
     const video = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!video || !canvas) return;
-
-    const ctx = canvas.getContext('2d');
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
-
-    // Draw frame
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    // Apply Filter processing
-    if (filterMode === 'grayscale') {
-      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const data = imgData.data;
-      for (let i = 0; i < data.length; i += 4) {
-        const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
-        data[i] = avg;
-        data[i + 1] = avg;
-        data[i + 2] = avg;
-      }
-      ctx.putImageData(imgData, 0, 0);
-    } else if (filterMode === 'bw') {
-      // Document scanner threshold filter
-      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const data = imgData.data;
-      for (let i = 0; i < data.length; i += 4) {
-        const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
-        const threshold = avg > 120 ? 255 : 0;
-        data[i] = threshold;
-        data[i + 1] = threshold;
-        data[i + 2] = threshold;
-      }
-      ctx.putImageData(imgData, 0, 0);
-    }
-
-    const dataUrl = canvas.toDataURL('image/png');
-    setScannedPages((prev) => [...prev, dataUrl]);
+    if (!video?.videoWidth) return;
+    const page = makePage(drawScaled(video, video.videoWidth, video.videoHeight), filterMode);
+    setScannedPages((prev) => [...prev, page]);
   };
 
-  const removePage = (index) => {
-    setScannedPages((prev) => prev.filter((_, i) => i !== index));
+  const addPhotos = async (files) => {
+    setDone(false);
+    setMessage('');
+    setProcessing(true);
+    const failed = [];
+    for (const file of files) {
+      try {
+        const page = makePage(await openImage(file), filterMode);
+        setScannedPages((prev) => [...prev, page]);
+      } catch {
+        failed.push(file.name);
+      }
+    }
+    setProcessing(false);
+    if (failed.length) setMessage(`Could not open: ${failed.join(', ')}. Use a JPG, PNG or WebP photo.`);
+  };
+
+  const changeFilter = async (mode) => {
+    setFilterMode(mode);
+    if (scannedPages.length === 0) return;
+    setProcessing(true);
+    try {
+      const updated = new Map();
+      for (const page of scannedPages) {
+        const blob = await fetch(page.original).then((res) => res.blob());
+        updated.set(page.id, filteredUrl(await openImage(blob), mode));
+      }
+      setScannedPages((prev) => prev.map((page) => ({ ...page, url: updated.get(page.id) || page.url })));
+    } catch {
+      setMessage('The scan style could not be changed for the pages already added.');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const removePage = (id) => {
+    setScannedPages((prev) => prev.filter((page) => page.id !== id));
   };
 
   const handleCompile = async () => {
@@ -104,9 +154,9 @@ export default function ScanPDFClient() {
     try {
       const pdfDoc = await PDFDocument.create();
 
-      for (const dataUrl of scannedPages) {
-        const imageBytes = await fetch(dataUrl).then((res) => res.arrayBuffer());
-        const img = await pdfDoc.embedPng(imageBytes);
+      for (const { url } of scannedPages) {
+        const imageBytes = await fetch(url).then((res) => res.arrayBuffer());
+        const img = url.startsWith('data:image/png') ? await pdfDoc.embedPng(imageBytes) : await pdfDoc.embedJpg(imageBytes);
         const page = pdfDoc.addPage([img.width, img.height]);
         page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
       }
@@ -121,11 +171,46 @@ export default function ScanPDFClient() {
       setScannedPages([]);
       setDone(true);
     } catch (err) {
-      alert('Error compiling scanned PDF: ' + err.message);
+      setMessage('The PDF could not be created: ' + err.message);
     } finally {
       setProcessing(false);
     }
   };
+
+  const idle = !stream && scannedPages.length === 0;
+
+  const messageBox = message && (
+    <p role="alert" className="body-sm" style={{ margin: 'var(--space-sm) 0', textAlign: 'center', color: 'var(--ink)' }}>
+      {message}
+    </p>
+  );
+
+  if (idle) {
+    return (
+      <ToolPageLayout
+        title="Scan to PDF"
+        description="Turn your camera or phone photos into a PDF. Take a picture of each page or add photos you already have, then download one PDF."
+        icon={toolInfo.icon}
+        iconColor={toolInfo.categoryColor}
+      >
+        <div style={{ textAlign: 'center', marginBottom: 'var(--space-xl)' }}>
+          <button type="button" className="btn btn-primary btn-lg" onClick={startCamera} disabled={processing}>
+            <ToolIcon name="camera" size={18} style={{ marginRight: 8 }} />
+            Open camera
+          </button>
+        </div>
+        {messageBox}
+        <FileDropzone
+          accept={PHOTO_TYPES}
+          multiple
+          onFilesSelected={addPhotos}
+          label="Add photos of your document"
+          id="scan-dropzone"
+        />
+        {done && <ToastNotification message="Your scanned PDF is ready." onClose={() => setDone(false)} />}
+      </ToolPageLayout>
+    );
+  }
 
   return (
     <ToolPageLayout
@@ -156,7 +241,7 @@ export default function ScanPDFClient() {
                   </button>
                   <div className="scan-filters" role="radiogroup" aria-label="Scan style">
                     {[['bw', 'Document'], ['grayscale', 'Grey'], ['color', 'Colour']].map(([id, label]) => (
-                      <button key={id} type="button" role="radio" aria-checked={filterMode === id} onClick={() => setFilterMode(id)}>
+                      <button key={id} type="button" role="radio" aria-checked={filterMode === id} onClick={() => changeFilter(id)}>
                         {label}
                       </button>
                     ))}
@@ -177,63 +262,51 @@ export default function ScanPDFClient() {
 
                 <div className="scan-desktop-controls" style={{ display: 'flex', gap: 'var(--space-sm)' }}>
                   <button className="btn btn-primary" onClick={captureFrame}>
-                    Snap Snapshot
+                    Take photo
                   </button>
                   <button className="btn btn-secondary" onClick={stopCamera}>
-                    Turn Off Camera
+                    Done
                   </button>
                 </div>
               </div>
             ) : (
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: 'var(--space-xl) var(--space-md)',
-                  minHeight: '260px',
-                  textAlign: 'center',
-                  backgroundColor: 'rgba(255,255,255,0.01)',
-                }}
-              >
-                <div
-                  style={{
-                    width: '64px',
-                    height: '64px',
-                    borderRadius: 'var(--rounded-lg)',
-                    backgroundColor: 'rgba(94, 106, 210, 0.08)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    marginBottom: 'var(--space-md)',
-                    color: 'var(--primary)',
-                  }}
-                >
-                  <ToolIcon name="camera" size={32} />
+              <>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-sm)', justifyContent: 'center', marginBottom: 'var(--space-md)' }}>
+                  <button type="button" className="btn btn-secondary" onClick={startCamera} disabled={processing}>Take more photos</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => photoInputRef.current?.click()} disabled={processing}>Add photos</button>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept={PHOTO_TYPES}
+                    multiple
+                    hidden
+                    onChange={(e) => {
+                      addPhotos(Array.from(e.target.files));
+                      e.target.value = '';
+                    }}
+                  />
                 </div>
-                <h3 className="body-lg" style={{ fontWeight: 600 }}>Webcam Capture</h3>
-                <p className="body-sm ink-subtle" style={{ maxWidth: '320px', marginTop: 'var(--space-xs)', marginBottom: 'var(--space-md)', lineHeight: 1.5 }}>
-                  Use your desktop camera or mobile device webcam to scan page snapshots and compile them directly to a PDF.
-                </p>
-
-                <button className="btn btn-primary" onClick={startCamera}>
-                  Activate Web Camera
-                </button>
-              </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 'var(--space-md)' }}>
+                  {scannedPages.map((page, index) => (
+                    <figure key={page.id} style={{ margin: 0, padding: 'var(--space-sm)', border: '1px solid var(--hairline-strong)', borderRadius: 'var(--rounded-md)', backgroundColor: 'var(--surface-1)' }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- scans are client-side data URLs. */}
+                      <img src={page.url} alt={`Page ${index + 1}`} style={{ width: '100%', height: 'auto', display: 'block' }} />
+                      <figcaption style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'var(--space-xs)', fontSize: '12px' }}>
+                        Page {index + 1}
+                        <button type="button" className="file-item-remove" onClick={() => removePage(page.id)} aria-label={`Remove page ${index + 1}`}>
+                          <ToolIcon name="x" size={14} />
+                        </button>
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </>
             )}
-
-            <canvas ref={canvasRef} style={{ display: 'none' }} />
+            {messageBox}
           </div>
         }
         footer={
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-sm)', width: '100%' }}>
-            {done && (
-              <div style={{ padding: '8px', borderRadius: 'var(--rounded-md)', backgroundColor: 'rgba(39, 166, 68, 0.08)', color: 'var(--semantic-success)', fontSize: '12px', fontWeight: 500, textAlign: 'center' }}>
-                ✓ PDF compiled and downloaded!
-              </div>
-            )}
-
             <button
               className="btn btn-primary btn-lg btn-attention"
               onClick={handleCompile}
@@ -241,7 +314,7 @@ export default function ScanPDFClient() {
               style={{ width: '100%' }}
               id="compile-scans-button"
             >
-              {processing ? 'Compiling...' : 'Download Scanned PDF'}
+              {processing ? 'Working...' : 'Create PDF'}
               <ToolIcon name="download" size={16} style={{ marginLeft: 6 }} />
             </button>
           </div>
@@ -249,99 +322,26 @@ export default function ScanPDFClient() {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
           <div>
-            <p className="eyebrow" style={{ color: 'var(--ink-subtle)', marginBottom: '6px' }}>Scanner Settings</p>
-            <label className="caption ink-muted" style={{ display: 'block', marginBottom: '4px' }}>Scan Filters:</label>
+            <p className="eyebrow" style={{ color: 'var(--ink-subtle)', marginBottom: '6px' }}>Scan settings</p>
+            <label className="caption ink-muted" style={{ display: 'block', marginBottom: '4px' }}>Style for all pages</label>
             <select
               className="input"
               value={filterMode}
-              onChange={(e) => setFilterMode(e.target.value)}
+              onChange={(e) => changeFilter(e.target.value)}
+              disabled={processing}
               style={{ width: '100%' }}
             >
-              <option value="bw">B&W High-Contrast (Scanned Doc)</option>
-              <option value="grayscale">Grayscale Photo</option>
-              <option value="color">Original Photo Color</option>
+              <option value="bw">Document (black and white)</option>
+              <option value="grayscale">Grey</option>
+              <option value="color">Original colour</option>
             </select>
           </div>
 
-          <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 'var(--space-md)' }}>
-            <p className="eyebrow" style={{ color: 'var(--ink-subtle)', marginBottom: '8px' }}>Scanned Pages ({scannedPages.length})</p>
-            {scannedPages.length === 0 ? (
-              <p className="body-xs ink-subtle" style={{ fontStyle: 'italic' }}>
-                No snapshots captured yet. Turn on camera to snap pages.
-              </p>
-            ) : (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, 1fr)',
-                  gap: '8px',
-                  maxHeight: '180px',
-                  overflowY: 'auto',
-                  paddingRight: '4px',
-                }}
-              >
-                {scannedPages.map((page, index) => (
-                  <div
-                    key={index}
-                    style={{
-                      position: 'relative',
-                      border: '1px solid var(--hairline-strong)',
-                      borderRadius: 'var(--rounded-md)',
-                      aspectRatio: '4/3',
-                      overflow: 'hidden',
-                      backgroundColor: '#000',
-                    }}
-                  >
-                    <img src={page} alt={`page-${index}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    <button
-                      onClick={() => removePage(index)}
-                      style={{
-                        position: 'absolute',
-                        top: 2,
-                        right: 2,
-                        width: 18,
-                        height: 18,
-                        borderRadius: '50%',
-                        backgroundColor: 'rgba(229, 72, 77, 0.9)',
-                        color: '#fff',
-                        border: 'none',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '9px',
-                      }}
-                    >
-                      ✕
-                    </button>
-                    <span
-                      style={{
-                        position: 'absolute',
-                        bottom: 2,
-                        left: 2,
-                        backgroundColor: 'rgba(0,0,0,0.6)',
-                        color: '#fff',
-                        fontSize: '9px',
-                        padding: '1px 4px',
-                        borderRadius: '2px',
-                      }}
-                    >
-                      P.{index + 1}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <p className="body-sm ink-subtle">
+            {scannedPages.length} page{scannedPages.length === 1 ? '' : 's'} added
+          </p>
         </div>
       </PageToolWorkspace>
-
-      {done && (
-        <ToastNotification
-          message="✓ Scanned images compiled to PDF and downloaded!"
-          onClose={() => setDone(false)}
-        />
-      )}
     </ToolPageLayout>
   );
 }

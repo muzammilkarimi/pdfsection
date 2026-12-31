@@ -3,10 +3,10 @@ import { buildToolMetadata, buildToolJsonLd } from '@/lib/seoUtils';
 import RelatedGuides from '@/components/RelatedGuides';
 
 export const metadata = buildToolMetadata({
-  title: 'Edit PDF Online — Add Text, Annotations & Shapes',
-  description: 'Edit PDF documents online. Add text (including Hindi), drawings, shapes and annotations directly to your PDF pages. 100% free and private.',
+  title: 'Edit PDF Online Free — PDF Text Editor',
+  description: 'Edit PDF text online for free. Click a line to change it, or add text (including Hindi), images, shapes and highlights. No sign-up and no upload.',
   route: '/edit-pdf',
-  keywords: ['Edit PDF', 'PDF editor online', 'add text to PDF', 'annotate PDF', 'free online PDF editor', 'Hindi PDF editor online', 'add Hindi text to PDF'],
+  keywords: ['Edit PDF', 'PDF text editor online', 'edit PDF text online', 'PDF editor online', 'add text to PDF', 'annotate PDF', 'free online PDF editor', 'Hindi PDF editor online', 'add Hindi text to PDF'],
 });
 
 const jsonLd = buildToolJsonLd({
