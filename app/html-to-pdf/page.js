@@ -3,15 +3,15 @@ import { buildToolMetadata, buildToolJsonLd } from '@/lib/seoUtils';
 import RelatedGuides from '@/components/RelatedGuides';
 
 export const metadata = buildToolMetadata({
-  title: 'HTML to PDF Converter — Convert Code or Webpages to PDF',
-  description: 'Convert HTML code snippets or web page content into PDF documents online. Free, fast, private, and runs in your browser.',
+  title: 'HTML to PDF — Turn HTML Text Into a Simple PDF',
+  description: 'Paste HTML and save its text and headings as a simple PDF. CSS styles and images are not included. Free, private, and runs in your browser.',
   route: '/html-to-pdf',
-  keywords: ['HTML to PDF', 'convert HTML to PDF', 'webpage to PDF', 'HTML code to PDF', 'free HTML to PDF'],
+  keywords: ['HTML to PDF', 'convert HTML to PDF', 'HTML code to PDF', 'free HTML to PDF'],
 });
 
 const jsonLd = buildToolJsonLd({
   name: 'HTML to PDF Converter',
-  description: 'Convert web pages or raw HTML markup directly into clean PDF documents.',
+  description: 'Save the text and headings of pasted HTML as a simple PDF.',
   route: '/html-to-pdf',
   faqs: [
     {

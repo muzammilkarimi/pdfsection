@@ -3,10 +3,10 @@ import { buildToolMetadata, buildToolJsonLd } from '@/lib/seoUtils';
 import RelatedGuides from '@/components/RelatedGuides';
 
 export const metadata = buildToolMetadata({
-  title: 'Scan to PDF — Convert Camera & Scanned Images to PDF',
-  description: 'Convert document photos, camera scans, and images into a clean PDF file. Auto-enhance contrast and crop margins. Free & private.',
+  title: 'Scan to PDF — Camera and Photos to PDF, Free',
+  description: 'Scan documents to PDF with your phone or laptop camera, or convert photos you already have. Several pages in one PDF, no app, and nothing is uploaded.',
   route: '/scan-to-pdf',
-  keywords: ['Scan to PDF', 'convert scans to PDF', 'camera scan to PDF', 'document scan converter', 'free scan to PDF'],
+  keywords: ['Scan to PDF', 'camera to PDF', 'cam to PDF', 'photo to PDF scanner', 'convert scans to PDF', 'camera scan to PDF', 'document scan converter', 'free scan to PDF'],
 });
 
 const jsonLd = buildToolJsonLd({

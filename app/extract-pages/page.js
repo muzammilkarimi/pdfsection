@@ -3,15 +3,15 @@ import { buildToolMetadata, buildToolJsonLd } from '@/lib/seoUtils';
 import RelatedGuides from '@/components/RelatedGuides';
 
 export const metadata = buildToolMetadata({
-  title: 'Extract Pages from PDF — Save Specific PDF Pages',
-  description: 'Extract specific pages from a PDF document into a new file. Select pages visually or specify page ranges. 100% free and private.',
+  title: 'Extract Pages from PDF — Save Only Certain Pages',
+  description: 'Save only certain pages of a PDF as a new file. Click the pages you want and download them. Free, no sign-up, and your file is never uploaded.',
   route: '/extract-pages',
-  keywords: ['Extract pages from PDF', 'save specific PDF pages', 'PDF page extractor', 'extract PDF online', 'free PDF page extractor'],
+  keywords: ['Extract pages from PDF', 'save certain pages of a PDF', 'save one page of a PDF', 'save specific PDF pages', 'PDF page extractor', 'extract PDF online', 'free PDF page extractor'],
 });
 
 const jsonLd = buildToolJsonLd({
   name: 'Extract PDF Pages Tool',
-  description: 'Extract specific pages or page ranges from a PDF document into a standalone PDF.',
+  description: 'Save selected pages of a PDF as a new PDF file.',
   route: '/extract-pages',
   faqs: [
     {

@@ -3,10 +3,10 @@ import { buildToolMetadata, buildToolJsonLd } from '@/lib/seoUtils';
 import RelatedGuides from '@/components/RelatedGuides';
 
 export const metadata = buildToolMetadata({
-  title: 'PowerPoint to PDF Converter — Convert PPTX to PDF',
-  description: 'Convert PowerPoint presentations (PPTX, PPT) to PDF documents. Preserve slide layouts, titles, and text. 100% free and browser-based.',
+  title: 'PPTX to PDF Converter — Convert PowerPoint Free',
+  description: 'Convert PPTX to PDF for free, without PowerPoint. Keeps slide backgrounds, pictures, tables and text. No sign-up, no watermark, and no upload.',
   route: '/powerpoint-to-pdf',
-  keywords: ['PowerPoint to PDF', 'PPTX to PDF', 'convert PPT to PDF', 'slides to PDF', 'free PowerPoint converter'],
+  keywords: ['PowerPoint to PDF', 'PPTX to PDF', 'convert PPTX to PDF', 'slides to PDF', 'free PowerPoint converter'],
 });
 
 const jsonLd = buildToolJsonLd({
