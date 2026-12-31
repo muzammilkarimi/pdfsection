@@ -16,6 +16,8 @@ import { layoutToBlocks, lineBlock, blockToElements, fitCharSpacing, sampleBackg
 import { elementSpans, resolveStyle, textEditPatch, wholeStylePatch, everySpan } from '@/lib/richText';
 import { EDIT_FONTS, loadEditFont } from '@/lib/editFonts';
 import { placeCaretAtPoint, measureLineWidths } from '@/components/EditRichText';
+import { looksScanned } from '@/lib/ocrLayout';
+import { OCR_LANGUAGES, defaultOcrLanguage, ocrPageLayout, releaseOcr } from '@/lib/ocrPage';
 import {
   emptyDoc, createHistory, commit, replace, undo, redo,
   updatePageElements, patchElement, removeElement, rotatePage, deletePage, countEdits,
@@ -127,6 +129,12 @@ export default function EditPDFClient() {
   const [extractedTextBlocks, setExtractedTextBlocks] = useState({});
   const [pagePt, setPagePt] = useState({ width: 612, height: 792 });
   const [notice, setNotice] = useState(null); // { text, tone: 'info' | 'error' }
+  // Reading scanned pages: per page { status: 'running' | 'done' | 'error', progress, lines }
+  const [ocrPages, setOcrPages] = useState({});
+  const [ocrLang, setOcrLang] = useState(defaultOcrLanguage);
+  const ocrAutoRef = useRef(false); // after the first scan is read, other scanned pages are read on their own
+  const ocrRunRef = useRef(0);
+  const ocrSeqRef = useRef(0);
 
   const [processing, setProcessing] = useState(false);
   const [done, setDone] = useState(false);
@@ -328,6 +336,9 @@ export default function EditPDFClient() {
     lastEditKeyRef.current = null;
     setExtractedTextBlocks({});
     extractedRef.current = {};
+    setOcrPages({});
+    ocrAutoRef.current = false;
+    ocrRunRef.current += 1; // results of a scan still being read belong to the old file
     renderedPageRef.current = -1;
     setSelectedId(null);
     setCurrentPageIndex(0);
@@ -413,6 +424,47 @@ export default function EditPDFClient() {
     const timer = setTimeout(renderPage, delay);
     return () => clearTimeout(timer);
   }, [pdfRenderDoc, currentPageIndex, zoom, renderPage]);
+
+  // Scanned page: read its text with OCR, then its lines can be clicked and edited like any other.
+  // Untouched lines keep showing the scan; only a changed line is redrawn as text.
+  const readScannedPage = useCallback(async (pageIndex, lang) => {
+    if (!pdfRenderDoc) return;
+    const gen = ocrRunRef.current; // changes when another file is opened
+    const run = ++ocrSeqRef.current;
+    const current = () => ocrRunRef.current === gen;
+    setOcrPages((p) => ({ ...p, [pageIndex]: { status: 'running', progress: 0 } }));
+    try {
+      const page = await pdfRenderDoc.getPage(pageIndex + 1);
+      const layout = await ocrPageLayout(page, {
+        rotation: page.rotate || 0,
+        lang,
+        onProgress: (f) => {
+          if (current()) setOcrPages((p) => ({ ...p, [pageIndex]: { status: 'running', progress: f } }));
+        },
+      });
+      if (!current()) return;
+      // a new id prefix per run, so lines opened from an earlier reading never match new ones
+      const blocks = layoutToBlocks(layout, `ocr-${pageIndex}-${run}`).map((b) => ({ ...b, ocr: true }));
+      extractedRef.current = { ...extractedRef.current, [pageIndex]: blocks };
+      setExtractedTextBlocks(extractedRef.current);
+      const lines = blocks.reduce((n, b) => n + b.lines.length, 0);
+      setOcrPages((p) => ({ ...p, [pageIndex]: { status: 'done', lines, lang } }));
+      ocrAutoRef.current = true;
+    } catch (err) {
+      if (!current()) return;
+      console.error('OCR failed:', err);
+      setOcrPages((p) => ({ ...p, [pageIndex]: { status: 'error', message: err?.message || String(err) } }));
+    }
+  }, [pdfRenderDoc]);
+
+  // Once one scan has been read, read the other scanned pages as they are opened.
+  const currentBlocksLoaded = extractedTextBlocks[currentPageIndex];
+  useEffect(() => {
+    if (!ocrAutoRef.current || !currentBlocksLoaded || ocrPages[currentPageIndex]) return;
+    if (looksScanned(currentBlocksLoaded)) readScannedPage(currentPageIndex, ocrLang);
+  }, [currentPageIndex, currentBlocksLoaded, ocrPages, ocrLang, readScannedPage]);
+
+  useEffect(() => () => releaseOcr(), []);
 
   // Pixels of the rendered page under a box given in page fractions.
   const readCanvasBox = (box) => {
@@ -907,6 +959,7 @@ export default function EditPDFClient() {
     setPdfRenderDoc(null);
     setTotalPages(0);
     resetDocument();
+    releaseOcr();
   };
 
   // Bytes of the PDF's own fonts that edited text uses (pdf.js keeps them per document).
@@ -963,6 +1016,15 @@ export default function EditPDFClient() {
   const currentExtractedBlocks = (extractedTextBlocks[currentPageIndex] || [])
     .filter((block) => !pageEls.some((el) => el.sourceBlock === block.id));
   const pagePosition = visiblePages.indexOf(currentPageIndex) + 1;
+  // a page with no text of its own is a scan (or a picture): its text has to be read first
+  const pageOcr = ocrPages[currentPageIndex];
+  const pageIsScan = !!pageOcr || (!!currentBlocksLoaded && looksScanned(currentBlocksLoaded));
+  const dismissOcrNote = () => setOcrPages((p) => ({ ...p, [currentPageIndex]: { ...p[currentPageIndex], dismissed: true } }));
+  const ocrLanguagePicker = (
+    <select className="input editor-scan-lang" value={ocrLang} onChange={(e) => setOcrLang(e.target.value)} aria-label="Language of the scan">
+      {OCR_LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+    </select>
+  );
   const sideways = pageRotation % 180 !== 0;
   // a line (with its arrowhead) in page points, for the shape being drawn
   const linePath = (l) => {
@@ -1105,6 +1167,44 @@ export default function EditPDFClient() {
               </div>
 
 
+              {/* Scanned page: offer to read its text, show progress, then a short tip */}
+              {pageIsScan && !renderingPage && !pageOcr?.dismissed && (
+                <div className={`editor-scan${pageOcr?.status === 'error' ? ' is-error' : ''}`} role="status" aria-live="polite">
+                  {!pageOcr && (
+                    <>
+                      <span><strong>This page is a scan.</strong> Find its text to edit it, in your browser.</span>
+                      {ocrLanguagePicker}
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => readScannedPage(currentPageIndex, ocrLang)}>Find text</button>
+                    </>
+                  )}
+                  {pageOcr?.status === 'running' && (
+                    <>
+                      <span>Reading the scan… {Math.round((pageOcr.progress || 0) * 100)}%</span>
+                      <span className="editor-scan-bar" aria-hidden="true"><span style={{ width: `${Math.round((pageOcr.progress || 0) * 100)}%` }} /></span>
+                    </>
+                  )}
+                  {pageOcr?.status === 'done' && pageOcr.lines > 0 && (
+                    <>
+                      <span>Found {pageOcr.lines} line{pageOcr.lines === 1 ? '' : 's'}. Click one to change it, and check the words: scans can be misread.</span>
+                      <button type="button" className="editor-notice-close" onClick={dismissOcrNote} aria-label="Dismiss">×</button>
+                    </>
+                  )}
+                  {pageOcr?.status === 'done' && !pageOcr.lines && (
+                    <>
+                      <span>No text was found on this page. If it&apos;s in another language, choose it and try again.</span>
+                      {ocrLanguagePicker}
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => readScannedPage(currentPageIndex, ocrLang)}>Try again</button>
+                    </>
+                  )}
+                  {pageOcr?.status === 'error' && (
+                    <>
+                      <span>The scan couldn&apos;t be read. Check your connection (the reader is downloaded the first time) and try again.</span>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => readScannedPage(currentPageIndex, ocrLang)}>Try again</button>
+                    </>
+                  )}
+                </div>
+              )}
+
               {/* The frame is the page as displayed; the page inside turns with the user's rotation. */}
               <div
                 ref={frameRef}
@@ -1143,7 +1243,7 @@ export default function EditPDFClient() {
                           <div
                             key={line.id}
                             className="editor-block"
-                            title="Click to edit this line"
+                            title={block.ocr ? 'Click to edit this line (read from the scan)' : 'Click to edit this line'}
                             onPointerDown={(e) => {
                               e.stopPropagation();
                               e.preventDefault();
@@ -1345,10 +1445,26 @@ export default function EditPDFClient() {
 
               <section>
                 <h2>This page</h2>
+                {pageIsScan && (
+                  <label className="ws-field editor-scan-field">
+                    <span>Language of the scan</span>
+                    {ocrLanguagePicker}
+                  </label>
+                )}
                 <div className="editor-page-actions">
                   <button type="button" className="btn btn-secondary btn-sm" onClick={rotateCurrentPage}>
                     <ToolIcon name="rotate" size={14} /> Rotate
                   </button>
+                  {pageIsScan && pageOcr?.status !== 'running' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => readScannedPage(currentPageIndex, ocrLang)}
+                      title="Read the text of this scanned page so you can edit it"
+                    >
+                      <ToolIcon name="search" size={14} /> {pageOcr?.status === 'done' ? 'Read scan again' : 'Find text'}
+                    </button>
+                  )}
                   <button type="button" className="btn btn-secondary btn-sm" onClick={clearCurrentPageMarkups} disabled={!pageEls.length}>
                     Clear edits
                   </button>
