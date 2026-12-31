@@ -6,9 +6,9 @@ import { buildToolMetadata, buildBreadcrumbJsonLd } from '@/lib/seoUtils';
 export const metadata = buildToolMetadata({
   title: 'PDF How-To Guides — Free Step-by-Step Tutorials',
   description:
-    'Step-by-step guides for common PDF tasks: compress a PDF to a target size, merge, split, sign, unlock, redact and more. Every guide uses a free, private in-browser tool.',
+    'Guides for getting a PDF under 100KB or 300KB, converting it to black and white, adding Bates numbers and signing a contract, each with a free in-browser tool.',
   route: '/how-to',
-  keywords: ['PDF how to guides', 'PDF tutorials', 'how to compress PDF', 'how to merge PDF', 'PDF tips'],
+  keywords: ['PDF how to guides', 'PDF tutorials', 'how to compress PDF', 'PDF tips'],
 });
 
 const breadcrumbJsonLd = buildBreadcrumbJsonLd({ name: 'How-To Guides', route: '/how-to' });

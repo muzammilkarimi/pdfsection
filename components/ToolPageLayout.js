@@ -30,7 +30,14 @@ export default function ToolPageLayout({
     SEO_TOOL_CONTENT[pathname.replace(/^\//, '')] ||
     DEFAULT_SEO_CONTENT;
   const seoData = override
-    ? { ...baseSeoData, steps: override.steps || baseSeoData.steps, faqs: override.faqs || baseSeoData.faqs }
+    ? {
+        // The tool page's own benefits and use cases are left out so a guide does not repeat them.
+        heading: override.heading,
+        subtitle: override.subtitle,
+        guide: override.guide,
+        steps: override.steps || baseSeoData.steps,
+        faqs: override.faqs || baseSeoData.faqs,
+      }
     : baseSeoData;
 
   // WebApplication, breadcrumb and HowTo schema come from each page's buildToolJsonLd();

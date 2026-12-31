@@ -20,10 +20,10 @@ export default function ToolGuideSection({ title, seoData }) {
       {/* Header */}
       <div className="tool-guide-header">
         <span className="eyebrow" style={{ color: 'var(--primary)', fontWeight: 700, letterSpacing: '0.08em' }}>
-          USER GUIDE & BENEFITS
+          {seoData?.guide ? 'GUIDE' : 'USER GUIDE & BENEFITS'}
         </span>
         <h2 className="tool-guide-title">
-          How to Use {title.split('—')[0]}
+          {seoData?.heading || `How to Use ${title.split('—')[0]}`}
         </h2>
         <p className="tool-guide-subtitle">
           {seoData?.subtitle || 'Everything you need to know about processing your PDF files quickly, privately, and 100% locally in your browser.'}
@@ -51,8 +51,10 @@ export default function ToolGuideSection({ title, seoData }) {
         </div>
       )}
 
+      {seoData?.guide && <div className="tool-guide-article">{seoData.guide}</div>}
+
       {/* Two Column Grid: Benefits & Use Cases */}
-      <div className="tool-guide-two-col">
+      {(benefits.length > 0 || useCases.length > 0) && <div className="tool-guide-two-col">
         {/* Key Benefits */}
         {benefits.length > 0 && (
           <div className="tool-guide-card">
@@ -88,7 +90,7 @@ export default function ToolGuideSection({ title, seoData }) {
             </ul>
           </div>
         )}
-      </div>
+      </div>}
 
       {/* FAQs Section */}
       {faqs.length > 0 && (
@@ -108,11 +110,10 @@ export default function ToolGuideSection({ title, seoData }) {
                   <h4>{faq.q || faq.question}</h4>
                   <span className="faq-toggle-icon">{openFaq === idx ? '−' : '+'}</span>
                 </div>
-                {openFaq === idx && (
-                  <div className="tool-faq-answer">
-                    <p>{faq.a || faq.answer}</p>
-                  </div>
-                )}
+                {/* Always in the HTML, so search engines can read the answer before anyone opens it. */}
+                <div className="tool-faq-answer" hidden={openFaq !== idx}>
+                  <p>{faq.a || faq.answer}</p>
+                </div>
               </div>
             ))}
           </div>

@@ -1,8 +1,13 @@
+import { HOW_TO_REDIRECTS } from './lib/howToRedirects.mjs';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   trailingSlash: false,
   images: {
     formats: ['image/avif', 'image/webp'],
+  },
+  async redirects() {
+    return HOW_TO_REDIRECTS;
   },
   async headers() {
     return [
